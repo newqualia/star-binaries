@@ -1,4 +1,12 @@
 {
     "cmake.autoDetectSourceDirectory": false,
-    "dotnet.defaultSolution": "StarDotNet.slnx"
+    "dotnet.defaultSolution": "StarDotNet.slnx",
+    "python.analysis.exclude": [
+        "build",
+        "Build",
+        "build-*",
+        "out",
+        "tools/vcpkg",
+        "**/vcpkg_installed"
+    ]
 }
