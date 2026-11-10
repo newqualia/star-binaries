@@ -1,8 +1,9 @@
 # Dependency SDKs
 
 The [manifest](../vcpkg.json) selects Boost.Container, Boost.Unordered,
-Boost.DynamicBitset, stdexec and Microsoft GSL (`ms-gsl`). Versions come from its pinned baseline and
-the [stdexec overlay](../ports/stdexec/README.md). V8 is built and
+Boost.DynamicBitset, stdexec, Microsoft GSL (`ms-gsl`) and Eigen (`eigen3`).
+Versions come from its pinned baseline and the
+[stdexec overlay](../ports/stdexec/README.md). V8 is built and
 packaged separately; see [V8 SDKs](v8.md).
 
 ## Targets and validation
@@ -10,7 +11,8 @@ packaged separately; see [V8 SDKs](v8.md).
 All targets build Release and Debug. Tests consume a relocated SDK without a
 vcpkg toolchain and check Boost containers, compiled PMR symbols,
 stdexec sender composition, coroutine results, errors, stopping and thread scheduling,
-and Microsoft GSL contracts, `span` and `not_null`.
+Microsoft GSL contracts, `span` and `not_null`, and Eigen matrix multiplication
+and linear solves.
 
 The ordinary dependency consumer does not link V8. On mobile, `star_smoke_main`
 is the entry called by the Android/iOS launcher; its body comes from
@@ -27,7 +29,8 @@ only reuses the iOS launcher.
 | arm64-ios-simulator-star | Same Xcode/target; iphonesimulator | Static | Execute App in available simulator |
 
 Deployment targets are build settings, not proof of execution on the oldest OS.
-stdexec and Microsoft GSL are header-only on all targets; the linkage column applies to compiled libraries.
+stdexec, Microsoft GSL and Eigen are header-only on all targets; the linkage
+column applies to compiled libraries.
 CI does not cover physical ARM64 mobile devices, signing, App Store submission,
 APK/AAB packaging or JNI integration. Device and simulator libraries are distinct.
 
@@ -142,9 +145,26 @@ the separate Android V8 SDK uses `c++_shared`.
 For complete relocated lookup and deployment checks, see the
 [desktop](../tests/consumer/CMakeLists.txt),
 [Android](../tests/android/CMakeLists.txt) and [iOS](../tests/ios/CMakeLists.txt)
-consumers, including [Boost lookup](../tests/consumer/boost.cmake) and
-[stdexec lookup](../tests/consumer/stdexec.cmake) and
-[GSL lookup](../tests/consumer/gsl.cmake).
+consumers, including [Boost lookup](../tests/consumer/boost.cmake),
+[stdexec lookup](../tests/consumer/stdexec.cmake),
+[GSL lookup](../tests/consumer/gsl.cmake) and
+[Eigen lookup](../tests/consumer/eigen.cmake).
+
+### Eigen
+
+The pinned vcpkg baseline selects Eigen 5.0.1 (the port is named `eigen3`).
+SDKs include headers under `include/eigen3`, the CMake package and license under
+`share/eigen3`. No Eigen DLL or separate Debug binary is needed. Consumers use:
+
+```cmake
+find_package(Eigen3 5.0.1 CONFIG REQUIRED)
+target_link_libraries(your_target PRIVATE Eigen3::Eigen)
+```
+
+Include headers as `<Eigen/Core>` or the required Eigen module; the target
+supplies the include directory. For cross builds with root-only package lookup,
+add `PATHS "${STAR_SDK_ROOT}/share/eigen3" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH`
+to `find_package`, as in the consumer check.
 
 ### Microsoft GSL
 
