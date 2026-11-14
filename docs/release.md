@@ -56,6 +56,16 @@ adds `sdk-build.json` to the `sdk-packages` artifact. Legacy SDK releases withou
 changes; matching desktop caches are still revalidated and reused. Existing V8
 `v0.1.4` selection is preserved, with fresh consumer validation during release.
 
+V8 release reuse permits a different historical repository name after a GitHub
+transfer or rename. Assets and provenance are always fetched from the selected
+release in the currently configured repository; the historical name does not
+select another download source. The old name must still be a valid `owner/repo`
+string. The new manifest uses the current repository name and records a differing
+historical name in `source.repository`. Original release assets remain unchanged.
+Build fingerprints, archive checksums and fresh consumer validation are still
+required; workflow sources and final release verification require the current
+repository name.
+
 ## Publish
 
 1. Set `vcpkg.json`'s version and the three release sources; commit the changes.

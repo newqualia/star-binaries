@@ -10,7 +10,7 @@ import { dotnetFingerprint, dotnetManifestName, dotnetPackages, dotnetVersion, l
 import { uploadAssets } from '../../scripts/release/upload-assets.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const repository = 'star-e/star-binaries';
+const repository = 'newqualia/star-binaries';
 const sourceSha = run('git', ['rev-parse', 'HEAD'], root).trim();
 const tree = run('git', ['ls-tree', '-r', '--full-tree', 'HEAD'], root).trim().split('\n').map(line => {
   const [meta, name] = line.split('\t');

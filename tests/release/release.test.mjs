@@ -7,12 +7,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GitHub, archiveName, extractSelected, fingerprint, hashFile, linkage, localFingerprint,
   manifestName, readJson, run, triplets, v8Version, validateSource, validateV8Archive, verifyChecksum, withTemp } from '../../scripts/release/common.mjs';
-import { finalizeV8, prepareV8, selectV8Run, validateRun, validateReceipts, validationMode, verifyV8Set } from '../../scripts/release/prepare-v8.mjs';
+import { finalizeV8, prepareV8, selectV8Run, validateManifest, validateRun, validateReceipts, validationMode, verifyV8Set } from '../../scripts/release/prepare-v8.mjs';
 import { validateSDK } from '../../scripts/release/validate-v8.mjs';
 import { uploadAssets } from '../../scripts/release/upload-assets.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const repository = 'star-e/star-binaries';
+const repository = 'newqualia/star-binaries';
 const sourceSha = run('git', ['rev-parse', 'HEAD'], root).trim();
 const tree = run('git', ['ls-tree', '-r', '--full-tree', 'HEAD'], root).trim().split('\n').map(line => {
   const [meta, name] = line.split('\t');
@@ -170,7 +170,8 @@ test('validation changes do not rebuild V8; build scripts, packaging and patches
 
 test('reject failed, incomplete, fork, and wrong workflow runs', () => {
   for (const change of [{ conclusion: 'failure' }, { status: 'in_progress' }, { event: 'pull_request' },
-    { path: '.github/workflows/sdk.yml' }, { head_repository: { full_name: 'fork/repo' } }]) {
+    { path: '.github/workflows/sdk.yml' }, { head_repository: { full_name: 'fork/repo' } },
+    { head_repository: { full_name: 'star-e/star-binaries' } }]) {
     assert.throws(() => validateRun({ ...runInfo, ...change }, 123, repository));
   }
   assert.deepEqual(validateRun(runInfo, 123, repository), { runId: 123, headSha: sourceSha });
@@ -284,6 +285,48 @@ test('legacy release provenance is checked against its origin tree before migrat
   await sidecar(path.join(output, manifestName));
   await assert.rejects(prepareV8({ ...options, output: path.join(work, 'bad') }), /Legacy V8 provenance mismatch/);
 }));
+
+for (const schemaVersion of [1, 2]) {
+  test(`reuse transferred V8 release provenance schema ${schemaVersion} without relaxing final verification`, async () => withTemp(async work => {
+    const output = path.join(work, 'historical');
+    const manifest = await prepareV8({ root, output, tag: 'v0.1.4', config, client: await fixture(work) });
+    const historical = { ...manifest, schemaVersion,
+      repository: schemaVersion === 1 ? 'star-e/star-binaries' : 'previous-owner/previous-binaries' };
+    if (schemaVersion === 1) {
+      historical.inputFingerprint = fingerprint(tree, 'legacy');
+      delete historical.buildFingerprint;
+      delete historical.validationFingerprint;
+      delete historical.validations;
+    }
+    const metadata = path.join(output, manifestName);
+    const save = async value => { write(metadata, JSON.stringify(value)); await sidecar(metadata); };
+    await save(historical);
+    const releaseClient = { repository,
+      api: () => ({ id: 40, tag_name: 'v0.1.4', draft: false, prerelease: false }),
+      pages: () => readdirSync(output).map(name => ({ name })), tree: () => tree,
+      downloadReleaseAsset: (asset, file) => copyFileSync(path.join(output, asset.name), file) };
+    const options = { root, tag: 'v0.1.5', client: releaseClient,
+      config: { schemaVersion: 1, source: 'release', tag: 'v0.1.4' } };
+    const directory = path.join(work, 'transferred');
+    const transferred = await prepareV8({ ...options, output: directory });
+    assert.equal(transferred.repository, repository);
+    assert.equal(transferred.source.repository, historical.repository);
+    assert.deepEqual(transferred.origin, manifest.origin);
+    assert.deepEqual(transferred.assets, manifest.assets);
+    for (const asset of manifest.assets) {
+      assert.equal(await hashFile(path.join(output, asset.name)), await hashFile(path.join(directory, asset.name)));
+    }
+    await finish(directory, path.join(work, 'receipts'), 'v0.1.5');
+    await verifyV8Set({ root, directory, tag: 'v0.1.5', repository });
+    assert.throws(() => validateManifest({ ...transferred, repository: historical.repository }, repository,
+      'v0.1.5', fingerprint(tree), version), /V8 repository mismatch/);
+    assert.equal(readJson(metadata).repository, historical.repository);
+    for (const [index, sourceRepository] of [null, '', 'missing-owner', '../owner/repo'].entries()) {
+      await save({ ...historical, repository: sourceRepository });
+      await assert.rejects(prepareV8({ ...options, output: path.join(work, `rejected-${index}`) }), /Invalid V8 repository/);
+    }
+  }));
+}
 
 test('preparation fails before downloads for missing/expired platforms and changed inputs', async () => withTemp(async work => {
   const client = await fixture(work);

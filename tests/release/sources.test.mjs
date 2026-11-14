@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withTemp } from '../../scripts/release/common.mjs';
 import { readReleaseInputs, readSource, selectBuildRun, validateBuildRun } from '../../scripts/release/sources.mjs';
 
-const repository = 'star-e/star-binaries';
+const repository = 'newqualia/star-binaries';
 const sha = 'a'.repeat(40);
 const run = { id: 100, run_number: 100, path: '.github/workflows/sdk.yml', event: 'workflow_dispatch',
   status: 'completed', conclusion: 'success', head_sha: sha, head_repository: { full_name: repository } };

@@ -11,7 +11,7 @@ import { recordReleaseSet, releaseManifestName, verifyReleaseSet } from '../../s
 import { otherFamilies } from './package-fixtures.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const repository = 'star-e/star-binaries', runId = 321;
+const repository = 'newqualia/star-binaries', runId = 321;
 const headSha = run('git', ['rev-parse', 'HEAD'], root).trim();
 const baseline = readJson(path.join(root, 'vcpkg.json'))['builtin-baseline'];
 const tree = run('git', ['ls-tree', '-r', '--full-tree', 'HEAD'], root).trim().split('\n').map(line => {

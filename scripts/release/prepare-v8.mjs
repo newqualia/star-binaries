@@ -20,7 +20,9 @@ export function validateRun(runInfo, runId, repository) {
 
 export function validateManifest(manifest, repository, tag, expectedFingerprint, version) {
   assert.equal(manifest.schemaVersion, 2, 'Unsupported V8 provenance schema');
-  assert.equal(manifest.repository, repository);
+  assert(typeof manifest.repository === 'string' && /^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(manifest.repository),
+    'Invalid V8 repository');
+  assert.equal(manifest.repository, repository, 'V8 repository mismatch');
   assert.equal(manifest.releaseTag, tag, 'V8 provenance belongs to another release');
   assert.equal(manifest.buildFingerprint, expectedFingerprint, 'V8 build inputs changed; select a new Build V8 run');
   assert.equal(manifest.v8Version, version.version);
@@ -97,7 +99,9 @@ export async function prepareV8({ root, output, tag, config, client }) {
         previous = { ...previous, schemaVersion: 2,
           buildFingerprint: fingerprint(sourceTree), validationFingerprint };
       }
-      validateManifest(previous, client.repository, config.tag, expectedFingerprint, version);
+      // Assets and provenance come from the configured repository's release.
+      // Historical repository names may differ after a transfer or rename.
+      validateManifest(previous, previous.repository, config.tag, expectedFingerprint, version);
       origin = previous.origin;
     }
     const assets = [];
@@ -127,8 +131,10 @@ export async function prepareV8({ root, output, tag, config, client }) {
         unlinkSync(path.join(input, assetName));
       }
     }
+    const source = config.source === 'workflow' ? { ...config, runId: origin.runId } : { ...config };
+    if (previous && previous.repository !== client.repository) source.repository = previous.repository;
     const manifest = { schemaVersion: 2, repository: client.repository, releaseTag: tag,
-      releaseCommit: run('git', ['rev-parse', 'HEAD'], root).trim(), source: config.source === 'workflow' ? { ...config, runId: origin.runId } : config,
+      releaseCommit: run('git', ['rev-parse', 'HEAD'], root).trim(), source,
       origin, buildFingerprint: expectedFingerprint, validationFingerprint,
       v8Version: version.version, assets, validations: [] };
     await writeManifest(output, manifest);
