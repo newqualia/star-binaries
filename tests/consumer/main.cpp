@@ -22,9 +22,9 @@ int main() {
     }
     std::cout << "stdexec sender/coroutine smoke test passed\n";
     if (!star_boost_smoke()) {
-        std::cerr << "Boost container smoke test failed\n";
+        std::cerr << "Boost smoke test failed\n";
         return 1;
     }
-    std::cout << "Boost container smoke test passed\n";
+    std::cout << "Boost container and Boost.Test smoke test passed\n";
     return 0;
 }

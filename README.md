@@ -3,8 +3,8 @@
 Build and distribute third-party C++ SDKs for star-platforms and star-engine.
 
 - **Ordinary dependencies:** Boost.Container, Boost.Unordered,
-  Boost.DynamicBitset, stdexec, Microsoft GSL (`ms-gsl`) and Eigen (`eigen3`),
-  resolved by the pinned [vcpkg manifest](vcpkg.json).
+  Boost.DynamicBitset, Boost.Test, stdexec, Microsoft GSL (`ms-gsl`) and Eigen
+  (`eigen3`), resolved by the pinned [vcpkg manifest](vcpkg.json).
 - **V8:** a separate GN build pinned by [v8-version.cmake](v8-version.cmake).
 - **CoreCLR:** .NET 11 RC3 Release source builds: Windows/macOS hosting SDKs and
   Android/iOS runtime packs, pinned by [dotnet-version.cmake](dotnet-version.cmake).

@@ -2,6 +2,7 @@
 #include <boost/container/pmr/vector.hpp>
 #include <boost/container/small_vector.hpp>
 #include <boost/dynamic_bitset.hpp>
+#include <boost/test/tools/output_test_stream.hpp>
 #include <boost/unordered/concurrent_flat_map.hpp>
 #include <boost/unordered/unordered_flat_map.hpp>
 
@@ -23,6 +24,8 @@ bool star_boost_smoke() {
     std::thread a(insert, 0), b(insert, 100);
     a.join();
     b.join();
+    boost::test_tools::output_test_stream output;
+    output << concurrent.size();
     return values.front() == 7 && small.back() == 3 && map.at(1) == 7 &&
-        bits.test(64) && bits.count() == 1 && concurrent.size() == 200;
+        bits.test(64) && bits.count() == 1 && output.is_equal("200");
 }

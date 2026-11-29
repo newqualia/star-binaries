@@ -1,16 +1,16 @@
 # Dependency SDKs
 
 The [manifest](../vcpkg.json) selects Boost.Container, Boost.Unordered,
-Boost.DynamicBitset, stdexec, Microsoft GSL (`ms-gsl`) and Eigen (`eigen3`).
-Versions come from its pinned baseline and the
+Boost.DynamicBitset, Boost.Test (`boost-test`), stdexec, Microsoft GSL (`ms-gsl`)
+and Eigen (`eigen3`). Versions come from its pinned baseline and the
 [stdexec overlay](../ports/stdexec/README.md). V8 is built and
 packaged separately; see [V8 SDKs](v8.md).
 
 ## Targets and validation
 
 All targets build Release and Debug. Tests consume a relocated SDK without a
-vcpkg toolchain and check Boost containers, compiled PMR symbols,
-stdexec sender composition, coroutine results, errors, stopping and thread scheduling,
+vcpkg toolchain and check Boost containers, compiled PMR symbols, Boost.Test
+output comparison, stdexec sender composition, coroutine results, errors, stopping and thread scheduling,
 Microsoft GSL contracts, `span` and `not_null`, and Eigen matrix multiplication
 and linear solves.
 
@@ -149,6 +149,17 @@ consumers, including [Boost lookup](../tests/consumer/boost.cmake),
 [stdexec lookup](../tests/consumer/stdexec.cmake),
 [GSL lookup](../tests/consumer/gsl.cmake) and
 [Eigen lookup](../tests/consumer/eigen.cmake).
+
+### Boost.Test
+
+Link test executables to the SDK's compiled Boost.Test framework. The target
+selects the shared library on Windows and macOS and the static library on Android
+and iOS.
+
+```cmake
+find_package(Boost 1.90 CONFIG REQUIRED COMPONENTS unit_test_framework)
+target_link_libraries(your_tests PRIVATE Boost::unit_test_framework)
+```
 
 ### Eigen
 
