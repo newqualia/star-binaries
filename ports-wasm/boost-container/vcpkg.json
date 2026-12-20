@@ -1,0 +1,17 @@
+{
+  "name": "boost-container",
+  "version": "1.92.0",
+  "port-version": 1,
+  "description": "Boost.Container for single-threaded Emscripten",
+  "homepage": "https://www.boost.org/library/latest/container/",
+  "license": "BSL-1.0",
+  "supports": "emscripten",
+  "dependencies": [
+    "boost-assert",
+    "boost-cmake",
+    "boost-config",
+    "boost-headers",
+    "boost-intrusive",
+    "boost-move"
+  ]
+}

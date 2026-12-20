@@ -17,6 +17,7 @@ Build and distribute third-party C++ SDKs for star-platforms and star-engine.
 | Task | Guide |
 | --- | --- |
 | Build or consume ordinary dependency SDKs | [Dependency SDKs](docs/dependencies.md) |
+| Check the seven ordinary dependencies locally on wasm32 | [Emscripten and Node.js](docs/dependencies.md#wasm32-compatibility) |
 | Build or consume V8 SDKs | [V8 SDKs](docs/v8.md) |
 | Build or validate the CoreCLR SDK | [CoreCLR SDK](docs/dotnet.md) |
 | Publish and reuse SDK, V8 and .NET packages | [Release guide](docs/release.md) |

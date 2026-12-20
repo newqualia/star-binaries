@@ -32,6 +32,13 @@ bool star_stdexec_smoke() {
         return false;
     }
 
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    auto inlineValue = stdexec::sync_wait(stdexec::schedule(stdexec::inline_scheduler{}) |
+                                         stdexec::then([] { return 42; }));
+    if (!inlineValue || std::get<0>(*inlineValue) != 42) {
+        return false;
+    }
+#else
     // Exercise a real queue and thread, not only inline completion.
     exec::single_thread_context context;
     auto thread = stdexec::sync_wait(stdexec::schedule(context.get_scheduler()) |
@@ -39,6 +46,7 @@ bool star_stdexec_smoke() {
     if (!thread || std::get<0>(*thread) != context.get_thread_id()) {
         return false;
     }
+#endif
 
     bool resumed = false;
     if (stdexec::sync_wait(stop(resumed)) || resumed) {

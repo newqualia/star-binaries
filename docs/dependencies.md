@@ -90,6 +90,44 @@ before building. No signing credentials are needed for these checks.
 See [simulator troubleshooting](v8.md#simulator-troubleshooting) for timeouts
 and logs.
 
+### Wasm32 compatibility
+
+Use CMake 3.25+, Python 3 and the host build tools required by vcpkg. After
+initializing the submodule, run the following command from the repository root.
+
+```sh
+cmake -P scripts/build-wasm.cmake
+```
+
+The script prepares the official [emsdk](https://emscripten.org/docs/tools_reference/emsdk.html)
+in `out/tools/emsdk-7.0.5` using the [pinned installer and compiler](../emscripten-version.cmake).
+It uses Ninja from PATH or asks vcpkg for Ninja. To prepare just the toolchain,
+run `cmake -P scripts/prepare-emscripten.cmake`. Both commands select the tools
+for their own processes only. To reuse an activated SDK, pass
+`-DEMSDK=/path/to/emsdk` before `-P` or set the `EMSDK` environment variable.
+An incompatible version fails the check and leaves that installation unchanged.
+
+The [triplet](../triplets/wasm32-emscripten-star.cmake) builds static libraries
+with position-independent code and Wasm C++ exceptions. The
+[Boost.Container overlay](../ports-wasm/boost-container/portfile.cmake) keeps
+the libc mutex API available without propagating `-pthread` to consumers.
+The [C++20 consumer](../tests/wasm) links the installed dependencies and
+runs five Boost.Test cases in both Release and Debug with the SDK's Node.js.
+To repeat the tests without rebuilding, run
+
+```sh
+ctest --test-dir out/wasm32-emscripten-star/consumer-release -V
+ctest --test-dir out/wasm32-emscripten-star/consumer-debug -V
+```
+
+The consumer uses fixed-size linear memory. Pointers and `size_t` occupy four
+bytes even on a 64-bit host. `double` and `int64_t` still occupy eight bytes.
+The single-threaded build exercises Boost's concurrent map serially and uses
+`stdexec::inline_scheduler`. The native tests retain their worker threads.
+`exec::single_thread_context` requires a background thread and cannot run in
+this configuration. This local check produces no release archive and does
+not change the six SDK targets above.
+
 ## Package layout
 
 Outputs are in `out/<triplet>/`, named `star-binaries-<triplet>-<suffix>.zip`

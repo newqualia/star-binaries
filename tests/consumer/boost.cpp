@@ -21,9 +21,14 @@ bool star_boost_smoke() {
     auto insert = [&](int start) {
         for (int i = start; i < start + 100; ++i) concurrent.emplace(i, i);
     };
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+    insert(0);
+    insert(100);
+#else
     std::thread a(insert, 0), b(insert, 100);
     a.join();
     b.join();
+#endif
     boost::test_tools::output_test_stream output;
     output << concurrent.size();
     return values.front() == 7 && small.back() == 3 && map.at(1) == 7 &&
