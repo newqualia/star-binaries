@@ -4,23 +4,27 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFi
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GitHub, assertNames, extractSelected, hashFile, hashPattern, readJson, run, shaPattern,
-  stableTag, triplets, validateSource, verifyChecksum, withTemp } from './common.mjs';
+  stableTag, triplets as nativeTriplets, validateSource, verifyChecksum, withTemp } from './common.mjs';
 import { oneAsset, readSource, selectBuildRun } from './sources.mjs';
 
 export const sdkManifestName = 'sdk-provenance.json';
 export const sdkBuildManifestName = 'sdk-build.json';
-const isInput = name => ['.gitattributes', '.gitmodules', 'tools/vcpkg', 'vcpkg.json',
-  'vcpkg-configuration.json', '.github/workflows/sdk.yml', 'scripts/build.cmake',
-  'scripts/build-android.cmake', 'scripts/build-ios.cmake', 'scripts/ios-simulator-smoke.cmake',
+const wasmTriplet = 'wasm32-emscripten-star';
+const sdkTriplets = [...nativeTriplets, wasmTriplet];
+const requiredInputs = ['vcpkg.json', 'vcpkg-configuration.json', 'tools/vcpkg', '.github/workflows/sdk.yml',
+  'scripts/build.cmake', 'scripts/build-android.cmake', 'scripts/build-ios.cmake',
+  'emscripten-version.cmake', 'scripts/prepare-emscripten.cmake', 'scripts/build-wasm.cmake'];
+const isInput = name => requiredInputs.includes(name) ||
+  ['.gitattributes', '.gitmodules', 'scripts/ios-simulator-smoke.cmake',
   'scripts/shutdown-ios-simulator.ps1', 'scripts/release/prepare-sdk.mjs',
   'scripts/release/common.mjs', 'scripts/release/sources.mjs'].includes(name) ||
-  ['ports/', 'triplets/', 'tests/consumer/', 'tests/android/', 'tests/ios/'].some(prefix => name.startsWith(prefix));
+  ['ports/', 'ports-wasm/', 'triplets/', 'tests/consumer/', 'tests/android/', 'tests/ios/', 'tests/wasm/']
+    .some(prefix => name.startsWith(prefix));
 
 export function sdkFingerprint(tree) {
   const files = tree.filter(file => file.type !== 'tree' && isInput(file.path))
     .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  for (const name of ['vcpkg.json', 'vcpkg-configuration.json', 'tools/vcpkg', '.github/workflows/sdk.yml',
-    'scripts/build.cmake', 'scripts/build-android.cmake', 'scripts/build-ios.cmake']) {
+  for (const name of requiredInputs) {
     assert(files.some(file => file.path === name), `Missing SDK input: ${name}`);
   }
   for (const file of files) {
@@ -43,7 +47,7 @@ export function localSdkFingerprint(root) {
 }
 
 export function sdkPackages() {
-  return triplets.flatMap(triplet => {
+  return sdkTriplets.flatMap(triplet => {
     const desktop = ['x64-windows-star', 'arm64-osx-star'].includes(triplet);
     return ['sdk', ...(desktop ? ['release-runtime', 'debug-runtime', 'release-symbols', 'debug-symbols'] : [])]
       .map(kind => ({ triplet, kind, name: `star-binaries-${triplet}-${kind}.zip`,
@@ -74,8 +78,12 @@ export async function validateSdkArchive(file, item, origin, baseline, work) {
   if (item.kind !== 'sdk') metadata.push(`${base}/provenance/configuration.txt`);
   const entries = extractSelected(file, work, metadata, base);
   const build = readFileSync(path.join(work, metadata[0]), 'utf8').split(/\r?\n/);
-  for (const [key, value] of Object.entries({ source: origin.headSha, vcpkg: baseline,
-    triplet: item.triplet, configurations: 'Release,Debug' })) {
+  const identity = { source: origin.headSha, vcpkg: baseline, triplet: item.triplet, configurations: 'Release,Debug' };
+  if (item.triplet === wasmTriplet) {
+    identity.host = 'Windows';
+    identity.linkage = 'static';
+  }
+  for (const [key, value] of Object.entries(identity)) {
     assert.equal(build.filter(line => line.startsWith(`${key}=`)).join(), `${key}=${value}`, `SDK identity mismatch: ${key}`);
   }
   if (item.kind === 'sdk') {
@@ -108,7 +116,7 @@ function validateManifest(manifest, repository, expectedFingerprint, baseline) {
   packageSet(manifest.assets);
 }
 
-// Called only after all six platform builds and consumers have succeeded.
+// The package job waits for all native targets and both Wasm build hosts.
 export async function recordSdkBuild({ root, directory, repository, runId }) {
   const origin = { runId, headSha: run('git', ['rev-parse', 'HEAD'], root).trim() };
   const baseline = readJson(path.join(root, 'vcpkg.json'))['builtin-baseline'];

@@ -27,6 +27,7 @@ only reuses the iOS launcher.
 | x64-android-star | Same NDK/API; x86_64 | Static, c++_static | Execute on API 28 emulator |
 | arm64-ios-star | Apple Silicon, full Xcode; iOS 15.0 | Static | Compile/link unsigned App |
 | arm64-ios-simulator-star | Same Xcode/target; iphonesimulator | Static | Execute App in available simulator |
+| wasm32-emscripten-star | [Pinned Emscripten](../emscripten-version.cmake) on Windows x64 and macOS arm64 | Static | Run both configurations in Node.js on each host |
 
 Deployment targets are build settings, not proof of execution on the oldest OS.
 stdexec, Microsoft GSL and Eigen are header-only on all targets; the linkage
@@ -110,8 +111,13 @@ An incompatible version fails the check and leaves that installation unchanged.
 The script creates `star-binaries-wasm32-emscripten-star-sdk.zip` in
 `out/wasm32-emscripten-star/`. One archive contains the headers, CMake packages,
 static libraries for Release and Debug, licenses and build provenance. The
-compiler and Node.js remain in emsdk. Wasm packaging is local only. The Build
-SDK and Release workflows still cover the six native targets above.
+compiler and Node.js remain in emsdk.
+
+**Build SDK** builds the same wasm32 target independently on Windows and macOS.
+Each host tests its own archive. Both jobs must pass before packaging completes.
+Only the Windows job uploads its ZIP and checksum. Release checks for
+`host=Windows` in the archive's `provenance/build.txt`. This field identifies
+the build machine. The target is wasm32 on both hosts.
 
 The [triplet](../triplets/wasm32-emscripten-star.cmake) builds static libraries
 with position-independent code and Wasm C++ exceptions. The

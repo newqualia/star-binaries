@@ -19,18 +19,22 @@ const tree = run('git', ['ls-tree', '-r', '--full-tree', 'HEAD'], root).trim().s
   return { mode, type, sha, path: name };
 });
 const config = { schemaVersion: 1, source: 'workflow', runId };
+const wasmTriplet = 'wasm32-emscripten-star';
+const wasmArchive = `star-binaries-${wasmTriplet}-sdk.zip`;
 
 function write(file, contents = 'fixture') { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, contents); }
 async function sidecar(file) { write(`${file}.sha256`, `${await hashFile(file)}  ${path.basename(file)}\n`); }
 
-async function fixture(work) {
+async function fixture(work, wasmHost = 'Windows') {
   const directory = path.join(work, 'packages');
   for (const item of sdkPackages()) {
     // Include symbols on Windows, omit them on macOS, as actual builds can do.
     if (item.optional && item.triplet === 'arm64-osx-star') continue;
     const base = path.basename(item.name, '.zip');
     const stage = path.join(work, 'stage', base);
-    write(path.join(stage, 'provenance/build.txt'), `source=${headSha}\nvcpkg=${baseline}\ntriplet=${item.triplet}\nconfigurations=Release,Debug\n`);
+    const identity = `source=${headSha}\nvcpkg=${baseline}\ntriplet=${item.triplet}\nconfigurations=Release,Debug\n`;
+    write(path.join(stage, 'provenance/build.txt'), identity +
+      (item.triplet === wasmTriplet ? `host=${wasmHost}\nlinkage=static\n` : ''));
     if (item.kind === 'sdk') {
       write(path.join(stage, 'include/boost/container/vector.hpp'));
       for (const prefix of ['lib', 'debug/lib']) write(path.join(stage, prefix, 'libboost_container.a'));
@@ -48,7 +52,9 @@ async function fixture(work) {
 
 test('SDK inputs cover its vcpkg gitlink, overlays, toolchains and consumers only', () => {
   assert.equal(localSdkFingerprint(root), sdkFingerprint(tree));
-  for (const name of ['tools/vcpkg', 'vcpkg.json', 'triplets/x64-windows-star.cmake', 'tests/consumer/main.cpp']) {
+  for (const name of ['tools/vcpkg', 'vcpkg.json', 'triplets/x64-windows-star.cmake', 'tests/consumer/main.cpp',
+    'emscripten-version.cmake', 'scripts/prepare-emscripten.cmake', 'scripts/build-wasm.cmake',
+    `triplets/${wasmTriplet}.cmake`, 'ports-wasm/boost-container/portfile.cmake', 'tests/wasm/main.cpp']) {
     assert.notEqual(sdkFingerprint(tree.map(item => item.path === name ? { ...item, sha: 'b'.repeat(40) } : item)), sdkFingerprint(tree));
   }
   for (const name of ['dotnet-version.cmake', 'v8-version.cmake', 'release-inputs.json', 'README.md']) {
@@ -59,17 +65,28 @@ test('SDK inputs cover its vcpkg gitlink, overlays, toolchains and consumers onl
 test('SDK build inventory rejects missing platforms and unexpected files', async () => withTemp(async work => {
   const directory = await fixture(work);
   const options = { root, directory, repository, runId };
-  const file = path.join(directory, 'star-binaries-arm64-ios-star-sdk.zip');
-  const bytes = readFileSync(file);
-  unlinkSync(file);
-  await assert.rejects(recordSdkBuild(options));
-  writeFileSync(file, bytes);
+  for (const name of ['star-binaries-arm64-ios-star-sdk.zip', wasmArchive]) {
+    const file = path.join(directory, name);
+    const bytes = readFileSync(file);
+    unlinkSync(file);
+    await assert.rejects(recordSdkBuild(options), { code: 'ENOENT' });
+    writeFileSync(file, bytes);
+  }
   write(path.join(directory, 'unrelated.zip'));
   await assert.rejects(recordSdkBuild(options), /Unexpected or missing assets/);
   unlinkSync(path.join(directory, 'unrelated.zip'));
   const manifest = await recordSdkBuild(options);
-  assert.equal(manifest.assets.length, 12); // 10 required + two Windows symbol archives.
+  assert.equal(manifest.assets.length, 13); // 11 required + two Windows symbol archives.
   assert.equal(manifest.assets.find(item => item.triplet === 'arm64-ios-star').validation, 'compile-link');
+  const wasm = manifest.assets.filter(item => item.triplet === wasmTriplet);
+  assert.deepEqual(wasm.map(item => item.name), [wasmArchive]);
+  assert.equal(wasm[0].validation, 'runtime');
+  assert.deepEqual(wasm[0].configurations, ['Release', 'Debug']);
+}));
+
+test('a macOS-built Wasm SDK cannot replace the Windows archive even with a valid checksum', async () => withTemp(async work => {
+  const directory = await fixture(work, 'Darwin');
+  await assert.rejects(recordSdkBuild({ root, directory, repository, runId }), /SDK identity mismatch: host/);
 }));
 
 test('SDK workflow collection, release reuse and upload preserve archives and exact origin', async () => withTemp(async work => {
@@ -99,6 +116,8 @@ test('SDK workflow collection, release reuse and upload preserve archives and ex
     api: () => ({ id: 21, tag_name: 'v0.1.7', draft: false, prerelease: false }), pages: () => [],
     upload: (tag, file) => uploads.push(path.basename(file)) } });
   assert(uploads.includes(sdkManifestName));
+  assert(uploads.includes(wasmArchive));
+  assert(uploads.includes(`${wasmArchive}.sha256`));
   const file = path.join(second, sdkManifestName);
   const changed = readJson(file);
   changed.assets[0].validation = 'compile-link';

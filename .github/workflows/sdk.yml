@@ -35,6 +35,32 @@ jobs:
             out/${{ matrix.triplet }}/*.zip
             out/${{ matrix.triplet }}/*.sha256
 
+  wasm:
+    needs: checks
+    name: wasm32-emscripten-star (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, macos-15]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+      - name: Build wasm32 SDK and run Release and Debug consumers
+        run: cmake -DEMSDK= -P scripts/build-wasm.cmake
+      - name: Upload the Windows-built wasm32 SDK
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v6
+        with:
+          name: star-binaries-wasm32-emscripten-star-packages
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            out/wasm32-emscripten-star/star-binaries-wasm32-emscripten-star-sdk.zip
+            out/wasm32-emscripten-star/star-binaries-wasm32-emscripten-star-sdk.zip.sha256
+
   android:
     needs: checks
     name: ${{ matrix.triplet }}
@@ -185,7 +211,7 @@ jobs:
         run: ./scripts/shutdown-ios-simulator.ps1 -Udid $env:SIMULATOR_UDID
 
   package:
-    needs: [desktop, android, ios]
+    needs: [desktop, wasm, android, ios]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

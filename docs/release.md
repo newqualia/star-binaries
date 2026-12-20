@@ -1,12 +1,12 @@
 # Build and release
 
-Three manual build entries produce packages for six targets: Windows x64, macOS
-arm64, Android arm64/x64 and iOS device/simulator arm64. Builds and publication are
-separate. SDK, V8 and .NET archives keep their existing names and layouts.
+The three manual builds cover six native targets across Windows x64, macOS
+arm64, Android arm64/x64 and iOS device/simulator arm64. Only the ordinary
+dependency SDK also targets wasm32. Builds and publication are separate.
 
 | Entry | Output |
 | --- | --- |
-| [Build SDK](../.github/workflows/sdk.yml) | Six dependency SDKs, desktop runtime packages and available symbols |
+| [Build SDK](../.github/workflows/sdk.yml) | Six native dependency SDKs, one wasm32 SDK, desktop runtime packages and available symbols |
 | [Build V8 13.6](../.github/workflows/v8.yml) | Six SDKs, each containing Release and Debug |
 | [Build .NET](../.github/workflows/dotnet.yml) | Two desktop full SDKs and four mobile runtime packs |
 | [Release](../.github/workflows/release.yml) | Existing packages, checksums and provenance attached to a published Release |
@@ -17,6 +17,13 @@ Successful partial artifacts remain useful for debugging, but release selection
 requires a complete successful run. Release-script checks are an internal
 prerequisite for Build SDK, Build .NET and Release. V8 keeps its existing build
 workflow unchanged so the current published V8 source remains reusable.
+
+For [wasm32](dependencies.md#wasm32-sdk), Windows and macOS each build a ZIP
+and run the Release and Debug consumers against their own extracted copy.
+Both jobs must pass before the workflow assembles `sdk-packages`. Only Windows
+contributes `star-binaries-wasm32-emscripten-star-sdk.zip` and its SHA-256 file.
+Collection and release verification reject a missing package or a different
+build host, including when reusing an existing release.
 
 ## Select sources
 
@@ -50,11 +57,13 @@ from the selected run. The published manifest records the concrete Run ID.
 For deterministic retries, put numeric IDs in the configuration before tagging;
 a new release attempt can otherwise select a newer matching run.
 
-The first unified SDK publication needs a successful **Build SDK** run, which
-adds `sdk-build.json` to the `sdk-packages` artifact. Legacy SDK releases without
-`sdk-provenance.json` cannot be reused. Build .NET must also run after its workflow
-changes; matching desktop caches are still revalidated and reused. Existing V8
-`v0.1.4` selection is preserved, with fresh consumer validation during release.
+The first release with wasm32 needs a successful **Build SDK** run with matching
+inputs. Its `sdk-packages` artifact contains `sdk-build.json` and all seven SDKs.
+The SDK fingerprint includes the Emscripten pin, setup and build scripts,
+Wasm overlay, triplet and consumer tests. Earlier six-target SDK releases
+cannot supply this set. Build .NET must also run after its workflow changes.
+Existing V8 `v0.1.4` selection is preserved, with fresh consumer validation
+during release.
 
 V8 release reuse permits a different historical repository name after a GitHub
 transfer or rename. Assets and provenance are always fetched from the selected
