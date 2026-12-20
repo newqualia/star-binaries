@@ -40,13 +40,47 @@ endif()
 run("${vcpkg}" install "--triplet=${triplet}" "--overlay-ports=${root}/ports-wasm"
   "--x-manifest-root=${root}" "--x-install-root=${output}/installed")
 
-# Consume the target prefix directly. No packaging or host vcpkg toolchain.
+# Package only the target headers, static libraries and package metadata.
+set(installed "${output}/installed/${triplet}")
+set(base "star-binaries-${triplet}-sdk")
+set(sdk "${output}/${base}")
+set(archive "${output}/${base}.zip")
+set(relocated "${output}/relocated")
+file(REMOVE "${archive}" "${archive}.sha256")
+file(REMOVE_RECURSE "${sdk}" "${relocated}/${base}")
+file(COPY "${installed}/include" "${installed}/lib" "${installed}/share" DESTINATION "${sdk}"
+  PATTERN "share/doc" EXCLUDE PATTERN "share/man" EXCLUDE)
+file(COPY "${installed}/debug/lib" DESTINATION "${sdk}/debug")
+file(GLOB_RECURSE binaries "${sdk}/*.so" "${sdk}/*.so.*" "${sdk}/*.dll" "${sdk}/*.dylib"
+  "${sdk}/*.exe" "${sdk}/*.wasm")
+if(binaries)
+  message(FATAL_ERROR "Unexpected binaries in static Wasm SDK: ${binaries}")
+endif()
+
+execute_process(COMMAND git -C "${root}" rev-parse HEAD
+  OUTPUT_VARIABLE source_revision OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+file(COPY "${root}/vcpkg.json" "${root}/vcpkg-configuration.json" "${root}/emscripten-version.cmake"
+  "${root}/ports" "${root}/ports-wasm" DESTINATION "${sdk}/provenance")
+file(COPY "${root}/triplets/${triplet}.cmake" DESTINATION "${sdk}/provenance/triplets")
+file(WRITE "${sdk}/provenance/build.txt"
+  "source=${source_revision}\nvcpkg=${revision}\ntriplet=${triplet}\nconfigurations=Release,Debug\n"
+  "linkage=static\nemscripten=${STAR_EMSCRIPTEN_VERSION}\npic=true\nexceptions=wasm\npthreads=false\n"
+  "cmake=${CMAKE_VERSION}\nhost=${CMAKE_HOST_SYSTEM_NAME}\n")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${archive}" --format=zip "${base}"
+  WORKING_DIRECTORY "${output}" COMMAND_ERROR_IS_FATAL ANY)
+file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${relocated}")
+
+# Both configurations must work from the extracted archive without vcpkg.
 foreach(configuration Release Debug)
   string(TOLOWER "${configuration}" name)
   set(build "${output}/consumer-${name}")
   run("${emcmake}" "${CMAKE_COMMAND}" --fresh -G Ninja -S "${root}/tests/wasm" -B "${build}"
     "-DCMAKE_MAKE_PROGRAM=${ninja}" "-DCMAKE_BUILD_TYPE=${configuration}"
-    "-DSTAR_SDK_ROOT=${output}/installed/${triplet}")
+    "-DSTAR_SDK_ROOT=${relocated}/${base}")
   run("${CMAKE_COMMAND}" --build "${build}")
   run("${CMAKE_CTEST_COMMAND}" --test-dir "${build}" --no-tests=error --output-on-failure)
 endforeach()
+
+file(SHA256 "${archive}" checksum)
+file(WRITE "${archive}.sha256" "${checksum}  ${base}.zip\n")
+message(STATUS "Wasm SDK: ${archive}")

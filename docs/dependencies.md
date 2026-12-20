@@ -90,7 +90,7 @@ before building. No signing credentials are needed for these checks.
 See [simulator troubleshooting](v8.md#simulator-troubleshooting) for timeouts
 and logs.
 
-### Wasm32 compatibility
+### Wasm32 SDK
 
 Use CMake 3.25+, Python 3 and the host build tools required by vcpkg. After
 initializing the submodule, run the following command from the repository root.
@@ -107,12 +107,19 @@ for their own processes only. To reuse an activated SDK, pass
 `-DEMSDK=/path/to/emsdk` before `-P` or set the `EMSDK` environment variable.
 An incompatible version fails the check and leaves that installation unchanged.
 
+The script creates `star-binaries-wasm32-emscripten-star-sdk.zip` in
+`out/wasm32-emscripten-star/`. One archive contains the headers, CMake packages,
+static libraries for Release and Debug, licenses and build provenance. The
+compiler and Node.js remain in emsdk. Wasm packaging is local only. The Build
+SDK and Release workflows still cover the six native targets above.
+
 The [triplet](../triplets/wasm32-emscripten-star.cmake) builds static libraries
 with position-independent code and Wasm C++ exceptions. The
 [Boost.Container overlay](../ports-wasm/boost-container/portfile.cmake) keeps
 the libc mutex API available without propagating `-pthread` to consumers.
-The [C++20 consumer](../tests/wasm) links the installed dependencies and
-runs five Boost.Test cases in both Release and Debug with the SDK's Node.js.
+The script extracts the ZIP into `relocated/` and builds the
+[C++20 consumer](../tests/wasm) against that copy. It writes the `.zip.sha256`
+file after all five Boost.Test cases pass in both Release and Debug under Node.js.
 To repeat the tests without rebuilding, run
 
 ```sh
@@ -125,8 +132,7 @@ bytes even on a 64-bit host. `double` and `int64_t` still occupy eight bytes.
 The single-threaded build exercises Boost's concurrent map serially and uses
 `stdexec::inline_scheduler`. The native tests retain their worker threads.
 `exec::single_thread_context` requires a background thread and cannot run in
-this configuration. This local check produces no release archive and does
-not change the six SDK targets above.
+this configuration.
 
 ## Package layout
 
@@ -139,9 +145,10 @@ with matching `.zip.sha256` files.
 | release-runtime / debug-runtime | Desktop dynamic libraries for the selected configuration |
 | release-symbols / debug-symbols | Available desktop PDB/dSYM files; omitted when absent |
 
-Mobile targets produce static SDKs only. Runtime packages flatten the selected
-configuration into `bin/` and `lib/`. Symbol packaging does not generate dSYMs
-or strip embedded debug information. Packages exclude vcpkg itself and host tools.
+Mobile and wasm32 targets produce static SDKs only. Desktop runtime packages
+flatten the selected configuration into `bin/` and `lib/`. Symbol packaging
+does not generate dSYMs or strip embedded debug information. Packages exclude
+vcpkg itself and host tools.
 
 Checksums and CI package artifacts are emitted after consumer validation succeeds.
 For distribution, follow the [release guide](release.md).
@@ -162,8 +169,8 @@ Windows CRT to the selected configuration. Deploy dynamic dependencies with the
 application; Microsoft's CRT is not bundled. Windows Debug libraries require
 the developer debug CRT.
 
-Mobile consumers use the platform toolchain and the SDK's static Boost.Container.
-The SDK prefix must also be available when resolving Boost's transitive packages:
+Mobile and wasm32 consumers use the platform toolchain and the SDK's static
+Boost.Container. Make the SDK prefix available to Boost's transitive packages.
 
 ```cmake
 list(PREPEND CMAKE_PREFIX_PATH "${STAR_SDK_ROOT}")
@@ -180,9 +187,14 @@ Android uses `ANDROID_PLATFORM=android-28`, the matching `ANDROID_ABI`, and
 sysroot. Keep STL/linkage choices consistent with other native dependencies;
 the separate Android V8 SDK uses `c++_shared`.
 
+For wasm32, use the Emscripten version recorded in `provenance/build.txt`.
+Set `STAR_SDK_ROOT` to the extracted `star-binaries-wasm32-emscripten-star-sdk`
+directory. Compile C++ with `-fPIC -fwasm-exceptions`, link with
+`-fwasm-exceptions` and leave pthreads disabled.
+
 For complete relocated lookup and deployment checks, see the
-[desktop](../tests/consumer/CMakeLists.txt),
-[Android](../tests/android/CMakeLists.txt) and [iOS](../tests/ios/CMakeLists.txt)
+[desktop](../tests/consumer/CMakeLists.txt), [Android](../tests/android/CMakeLists.txt),
+[iOS](../tests/ios/CMakeLists.txt) and [wasm32](../tests/wasm/CMakeLists.txt)
 consumers, including [Boost lookup](../tests/consumer/boost.cmake),
 [stdexec lookup](../tests/consumer/stdexec.cmake),
 [GSL lookup](../tests/consumer/gsl.cmake) and
@@ -191,8 +203,8 @@ consumers, including [Boost lookup](../tests/consumer/boost.cmake),
 ### Boost.Test
 
 Link test executables to the SDK's compiled Boost.Test framework. The target
-selects the shared library on Windows and macOS and the static library on Android
-and iOS.
+selects the shared library on Windows and macOS and the static library on
+Android, iOS and wasm32.
 
 ```cmake
 find_package(Boost 1.90 CONFIG REQUIRED COMPONENTS unit_test_framework)
