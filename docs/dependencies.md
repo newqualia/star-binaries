@@ -93,8 +93,10 @@ and logs.
 
 ### Wasm32 SDK
 
-Use CMake 3.25+, Python 3 and the host build tools required by vcpkg. After
-initializing the submodule, run the following command from the repository root.
+Use CMake 3.25+, Python 3 and the host build tools required by vcpkg. The dynamic
+consumer requires shared library support. Emscripten 7.0.5 disables it with
+CMake 4.2.0–4.2.5 and 4.3.0–4.3.2. After initializing the submodule, run the
+following command from the repository root.
 
 ```sh
 cmake -P scripts/build-wasm.cmake
@@ -119,13 +121,11 @@ Only the Windows job uploads its ZIP and checksum. Release checks for
 `host=Windows` in the archive's `provenance/build.txt`. This field identifies
 the build machine. The target is wasm32 on both hosts.
 
-The [triplet](../triplets/wasm32-emscripten-star.cmake) builds static libraries
-with position-independent code and Wasm C++ exceptions. The
-[Boost.Container overlay](../ports-wasm/boost-container/portfile.cmake) keeps
-the libc mutex API available without propagating `-pthread` to consumers.
+The [triplet](../triplets/wasm32-emscripten-star.cmake) builds one set of static
+libraries with pthreads, position-independent code and Wasm C++ exceptions.
 The script extracts the ZIP into `relocated/` and builds the
 [C++20 consumer](../tests/wasm) against that copy. It writes the `.zip.sha256`
-file after all five Boost.Test cases pass in both Release and Debug under Node.js.
+file after both link modes pass in Release and Debug under Node.js.
 To repeat the tests without rebuilding, run
 
 ```sh
@@ -133,12 +133,15 @@ ctest --test-dir out/wasm32-emscripten-star/consumer-release -V
 ctest --test-dir out/wasm32-emscripten-star/consumer-debug -V
 ```
 
-The consumer uses fixed-size linear memory. Pointers and `size_t` occupy four
-bytes even on a 64-bit host. `double` and `int64_t` still occupy eight bytes.
-The single-threaded build exercises Boost's concurrent map serially and uses
-`stdexec::inline_scheduler`. The native tests retain their worker threads.
-`exec::single_thread_context` requires a background thread and cannot run in
-this configuration.
+The consumer uses fixed-size shared linear memory. Pointers and `size_t` occupy
+four bytes even on a 64-bit host. `double` and `int64_t` still occupy eight bytes.
+Both suites insert into a Boost concurrent map from two threads and check the
+thread used by `exec::single_thread_context`. A worker scales a vector in the
+main thread's memory with Eigen. `dependencies.wasm` links this function
+statically. `dependencies.wasm.dynamic` calls it in a side module loaded at
+startup with `MAIN_MODULE=2` and `SIDE_MODULE=2`. Emscripten still marks
+[dynamic linking with pthreads](https://emscripten.org/docs/compiling/Dynamic-Linking.html#pthreads-support)
+as experimental.
 
 ## Package layout
 
@@ -195,8 +198,12 @@ the separate Android V8 SDK uses `c++_shared`.
 
 For wasm32, use the Emscripten version recorded in `provenance/build.txt`.
 Set `STAR_SDK_ROOT` to the extracted `star-binaries-wasm32-emscripten-star-sdk`
-directory. Compile C++ with `-fPIC -fwasm-exceptions`, link with
-`-fwasm-exceptions` and leave pthreads disabled.
+directory. Compile C++ with `-fPIC -pthread -fwasm-exceptions` and link both
+main and side modules with `-pthread -fwasm-exceptions`. The SDK records
+`pthreads=true` in its provenance. Applications choose the worker pool size
+at link time. The consumer prestarts two workers for its synchronous joins.
+Browser deployments require [cross-origin isolation for shared memory](https://emscripten.org/docs/porting/pthreads.html),
+even when the application starts no additional threads.
 
 For complete relocated lookup and deployment checks, see the
 [desktop](../tests/consumer/CMakeLists.txt), [Android](../tests/android/CMakeLists.txt),

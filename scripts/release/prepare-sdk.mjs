@@ -18,7 +18,7 @@ const isInput = name => requiredInputs.includes(name) ||
   ['.gitattributes', '.gitmodules', 'scripts/ios-simulator-smoke.cmake',
   'scripts/shutdown-ios-simulator.ps1', 'scripts/release/prepare-sdk.mjs',
   'scripts/release/common.mjs', 'scripts/release/sources.mjs'].includes(name) ||
-  ['ports/', 'ports-wasm/', 'triplets/', 'tests/consumer/', 'tests/android/', 'tests/ios/', 'tests/wasm/']
+  ['ports/', 'triplets/', 'tests/consumer/', 'tests/android/', 'tests/ios/', 'tests/wasm/']
     .some(prefix => name.startsWith(prefix));
 
 export function sdkFingerprint(tree) {
@@ -82,6 +82,7 @@ export async function validateSdkArchive(file, item, origin, baseline, work) {
   if (item.triplet === wasmTriplet) {
     identity.host = 'Windows';
     identity.linkage = 'static';
+    identity.pthreads = 'true';
   }
   for (const [key, value] of Object.entries(identity)) {
     assert.equal(build.filter(line => line.startsWith(`${key}=`)).join(), `${key}=${value}`, `SDK identity mismatch: ${key}`);

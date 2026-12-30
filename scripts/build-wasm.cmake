@@ -37,7 +37,7 @@ if(NOT ninja)
     OUTPUT_VARIABLE ninja OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
   file(TO_CMAKE_PATH "${ninja}" ninja)
 endif()
-run("${vcpkg}" install "--triplet=${triplet}" "--overlay-ports=${root}/ports-wasm"
+run("${vcpkg}" install "--triplet=${triplet}"
   "--x-manifest-root=${root}" "--x-install-root=${output}/installed")
 
 # Package only the target headers, static libraries and package metadata.
@@ -60,11 +60,11 @@ endif()
 execute_process(COMMAND git -C "${root}" rev-parse HEAD
   OUTPUT_VARIABLE source_revision OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 file(COPY "${root}/vcpkg.json" "${root}/vcpkg-configuration.json" "${root}/emscripten-version.cmake"
-  "${root}/ports" "${root}/ports-wasm" DESTINATION "${sdk}/provenance")
+  "${root}/ports" DESTINATION "${sdk}/provenance")
 file(COPY "${root}/triplets/${triplet}.cmake" DESTINATION "${sdk}/provenance/triplets")
 file(WRITE "${sdk}/provenance/build.txt"
   "source=${source_revision}\nvcpkg=${revision}\ntriplet=${triplet}\nconfigurations=Release,Debug\n"
-  "linkage=static\nemscripten=${STAR_EMSCRIPTEN_VERSION}\npic=true\nexceptions=wasm\npthreads=false\n"
+  "linkage=static\nemscripten=${STAR_EMSCRIPTEN_VERSION}\npic=true\nexceptions=wasm\npthreads=true\n"
   "cmake=${CMAKE_VERSION}\nhost=${CMAKE_HOST_SYSTEM_NAME}\n")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${archive}" --format=zip "${base}"
   WORKING_DIRECTORY "${output}" COMMAND_ERROR_IS_FATAL ANY)

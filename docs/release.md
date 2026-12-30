@@ -19,11 +19,13 @@ prerequisite for Build SDK, Build .NET and Release. V8 keeps its existing build
 workflow unchanged so the current published V8 source remains reusable.
 
 For [wasm32](dependencies.md#wasm32-sdk), Windows and macOS each build a ZIP
-and run the Release and Debug consumers against their own extracted copy.
+and run the static and dynamic consumers in Release and Debug against their
+own extracted copy.
 Both jobs must pass before the workflow assembles `sdk-packages`. Only Windows
 contributes `star-binaries-wasm32-emscripten-star-sdk.zip` and its SHA-256 file.
-Collection and release verification reject a missing package or a different
-build host, including when reusing an existing release.
+Collection and release verification require `host=Windows`, `linkage=static`
+and `pthreads=true` in the archive's build provenance, including when reusing
+an existing release.
 
 ## Select sources
 
@@ -57,11 +59,11 @@ from the selected run. The published manifest records the concrete Run ID.
 For deterministic retries, put numeric IDs in the configuration before tagging;
 a new release attempt can otherwise select a newer matching run.
 
-The first release with wasm32 needs a successful **Build SDK** run with matching
+The first release with Wasm threads needs a successful **Build SDK** run with matching
 inputs. Its `sdk-packages` artifact contains `sdk-build.json` and all seven SDKs.
 The SDK fingerprint includes the Emscripten pin, setup and build scripts,
-Wasm overlay, triplet and consumer tests. Earlier six-target SDK releases
-cannot supply this set. Build .NET must also run after its workflow changes.
+triplet and consumer tests. Earlier single-threaded Wasm SDKs cannot supply
+this set. Build .NET must also run after its workflow changes.
 Existing V8 `v0.1.4` selection is preserved, with fresh consumer validation
 during release.
 

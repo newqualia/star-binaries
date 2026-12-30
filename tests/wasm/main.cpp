@@ -4,9 +4,10 @@
 #include <boost/container/pmr/vector.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <thread>
 
-#if defined(__EMSCRIPTEN_PTHREADS__)
-#error "A dependency enabled pthreads for the single-threaded Wasm consumer"
+#if !defined(__EMSCRIPTEN_PTHREADS__)
+#error "The Wasm SDK requires -pthread"
 #endif
 
 static_assert(sizeof(void*) == 4 && sizeof(std::size_t) == 4);
@@ -16,6 +17,15 @@ bool star_boost_smoke();
 bool star_stdexec_smoke();
 bool star_gsl_smoke();
 bool star_eigen_smoke();
+extern "C" void scale_vector(int* values, int factor);
+
+BOOST_AUTO_TEST_CASE(worker_shared_memory) {
+    int values[] = {7, -3};
+    std::thread worker(scale_vector, values, 6);
+    worker.join();
+    BOOST_TEST(values[0] == 42);
+    BOOST_TEST(values[1] == -18);
+}
 
 BOOST_AUTO_TEST_CASE(boost_containers) {
     BOOST_TEST(star_boost_smoke());
@@ -28,7 +38,7 @@ BOOST_AUTO_TEST_CASE(boost_pool) {
     BOOST_TEST(values.front() == 42);
 }
 
-BOOST_AUTO_TEST_CASE(stdexec_inline) {
+BOOST_AUTO_TEST_CASE(stdexec_worker) {
     BOOST_TEST(star_stdexec_smoke());
 }
 

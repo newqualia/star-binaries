@@ -25,7 +25,7 @@ const wasmArchive = `star-binaries-${wasmTriplet}-sdk.zip`;
 function write(file, contents = 'fixture') { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, contents); }
 async function sidecar(file) { write(`${file}.sha256`, `${await hashFile(file)}  ${path.basename(file)}\n`); }
 
-async function fixture(work, wasmHost = 'Windows') {
+async function fixture(work, { wasmHost = 'Windows', pthreads = true } = {}) {
   const directory = path.join(work, 'packages');
   for (const item of sdkPackages()) {
     // Include symbols on Windows, omit them on macOS, as actual builds can do.
@@ -34,7 +34,7 @@ async function fixture(work, wasmHost = 'Windows') {
     const stage = path.join(work, 'stage', base);
     const identity = `source=${headSha}\nvcpkg=${baseline}\ntriplet=${item.triplet}\nconfigurations=Release,Debug\n`;
     write(path.join(stage, 'provenance/build.txt'), identity +
-      (item.triplet === wasmTriplet ? `host=${wasmHost}\nlinkage=static\n` : ''));
+      (item.triplet === wasmTriplet ? `host=${wasmHost}\nlinkage=static\npthreads=${pthreads}\n` : ''));
     if (item.kind === 'sdk') {
       write(path.join(stage, 'include/boost/container/vector.hpp'));
       for (const prefix of ['lib', 'debug/lib']) write(path.join(stage, prefix, 'libboost_container.a'));
@@ -54,7 +54,7 @@ test('SDK inputs cover its vcpkg gitlink, overlays, toolchains and consumers onl
   assert.equal(localSdkFingerprint(root), sdkFingerprint(tree));
   for (const name of ['tools/vcpkg', 'vcpkg.json', 'triplets/x64-windows-star.cmake', 'tests/consumer/main.cpp',
     'emscripten-version.cmake', 'scripts/prepare-emscripten.cmake', 'scripts/build-wasm.cmake',
-    `triplets/${wasmTriplet}.cmake`, 'ports-wasm/boost-container/portfile.cmake', 'tests/wasm/main.cpp']) {
+    `triplets/${wasmTriplet}.cmake`, 'tests/wasm/main.cpp', 'tests/wasm/worker.cpp']) {
     assert.notEqual(sdkFingerprint(tree.map(item => item.path === name ? { ...item, sha: 'b'.repeat(40) } : item)), sdkFingerprint(tree));
   }
   for (const name of ['dotnet-version.cmake', 'v8-version.cmake', 'release-inputs.json', 'README.md']) {
@@ -85,8 +85,13 @@ test('SDK build inventory rejects missing platforms and unexpected files', async
 }));
 
 test('a macOS-built Wasm SDK cannot replace the Windows archive even with a valid checksum', async () => withTemp(async work => {
-  const directory = await fixture(work, 'Darwin');
+  const directory = await fixture(work, { wasmHost: 'Darwin' });
   await assert.rejects(recordSdkBuild({ root, directory, repository, runId }), /SDK identity mismatch: host/);
+}));
+
+test('a single-threaded Wasm SDK is rejected even with a valid checksum', async () => withTemp(async work => {
+  const directory = await fixture(work, { pthreads: false });
+  await assert.rejects(recordSdkBuild({ root, directory, repository, runId }), /SDK identity mismatch: pthreads/);
 }));
 
 test('SDK workflow collection, release reuse and upload preserve archives and exact origin', async () => withTemp(async work => {
